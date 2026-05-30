@@ -1,7 +1,6 @@
 __pycache__/
 .pytest_cache/
 hh_raw_vacancies.jsonl
-vacancies.db
 test_temp.db
 fake_test.jsonl
 venv/
