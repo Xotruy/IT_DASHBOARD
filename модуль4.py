@@ -54,6 +54,21 @@ def format_salary(row):
     return "💰 Уровень дохода не указан"
 
 df_vacancies = get_total_stats()
+st.markdown("### 🛠 Отладочный блок: Проверка зарплат в БД")
+df_with_salary = df_vacancies[df_vacancies['salary_from'].notna() | df_vacancies['salary_to'].notna()]
+
+colA, colB = st.columns(2)
+colA.info(f"**Всего вакансий в базе:** {len(df_vacancies)}")
+colB.success(f"**Из них с указанной зарплатой:** {len(df_with_salary)}")
+
+st.dataframe(
+    df_with_salary[['name', 'employer', 'salary_from', 'salary_to', 'currency']].head(10),
+    use_container_width=True
+)
+st.markdown("---")
+# ==========================================
+
+dashboard_summary = load_generalized_data()
 dashboard_summary = load_generalized_data()
 professions_list = list(dashboard_summary.keys())
 vectorizer, tfidf_matrix = prepare_tfidf_matrix(df_vacancies)
