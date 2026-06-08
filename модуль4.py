@@ -25,6 +25,7 @@ def prepare_tfidf_matrix(df):
     tfidf_matrix = vectorizer.fit_transform(documents)
     return vectorizer, tfidf_matrix
 
+<<<<<<< HEAD
 def clean_number(val):
     if pd.isna(val) or val is None:
         return None
@@ -33,10 +34,12 @@ def clean_number(val):
         return int(cleaned)
     return None
 
+=======
 def format_salary(row):
     if 'salary' in row and pd.notna(row['salary']) and str(row['salary']).strip() and str(row['salary']).lower() not in ('nan', 'none'):
         return f"💰 {row['salary']}"
     
+<<<<<<< HEAD
     s_from = clean_number(row.get('salary_from'))
     s_to = clean_number(row.get('salary_to'))
     
@@ -50,6 +53,26 @@ def format_salary(row):
         return f"💰 от {s_from:,} {curr}".replace(',', ' ')
     elif s_to:
         return f"💰 до {s_to:,} {curr}".replace(',', ' ')
+=======
+    s_from = row.get('salary_from')
+    s_to = row.get('salary_to')
+    curr = row.get('currency', '₽')
+    if pd.isna(curr) or not str(curr).strip():
+        curr = '₽'
+    
+    def is_valid(val):
+        return pd.notna(val) and str(val).strip() != "" and str(val).lower() not in ('nan', 'none')
+    
+    has_from = is_valid(s_from)
+    has_to = is_valid(s_to)
+    
+    if has_from and has_to:
+        return f"💰 {int(float(s_from)):,} - {int(float(s_to)):,} {curr}".replace(',', ' ')
+    elif has_from:
+        return f"💰 от {int(float(s_from)):,} {curr}".replace(',', ' ')
+    elif has_to:
+        return f"💰 до {int(float(s_to)):,} {curr}".replace(',', ' ')
+>>>>>>> 48f18c90f3c7ff6ca9c09ae364b94df93c40666a
     
     return "💰 Уровень дохода не указан"
 
