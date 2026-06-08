@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import json
 import pandas as pd
@@ -5,7 +6,7 @@ import streamlit as st
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-st.set_page_config(page_title="Аналитика ИТ-вакансий", page_icon="📊", layout="wide")
+st.set_page_config(page_title="IT_DASHBOARD - Аналитика", page_icon="📊", layout="wide")
 
 @st.cache_data
 def load_generalized_data():
@@ -17,14 +18,59 @@ def get_total_stats():
     with sqlite3.connect('vacancies.db') as conn:
         return pd.read_sql_query("SELECT * FROM vacancies", conn)
 
+@st.cache_resource
+def prepare_tfidf_matrix(df):
+    documents = df['description'].fillna("").tolist()
+    vectorizer = TfidfVectorizer()
+    tfidf_matrix = vectorizer.fit_transform(documents)
+    return vectorizer, tfidf_matrix
+
+def clean_number(val):
+    if pd.isna(val) or val is None:
+        return None
+    cleaned = re.sub(r'[^\d]', '', str(val))
+    if cleaned:
+        return int(cleaned)
+    return None
+
+def format_salary(row):
+    if 'salary' in row and pd.notna(row['salary']) and str(row['salary']).strip() and str(row['salary']).lower() not in ('nan', 'none'):
+        return f"💰 {row['salary']}"
+    
+    s_from = clean_number(row.get('salary_from'))
+    s_to = clean_number(row.get('salary_to'))
+    
+    curr = row.get('currency', '₽')
+    if pd.isna(curr) or not str(curr).strip() or str(curr).lower() == 'nan':
+        curr = '₽'
+    
+    if s_from and s_to:
+        return f"💰 {s_from:,} - {s_to:,} {curr}".replace(',', ' ')
+    elif s_from:
+        return f"💰 от {s_from:,} {curr}".replace(',', ' ')
+    elif s_to:
+        return f"💰 до {s_to:,} {curr}".replace(',', ' ')
+    
+    return "💰 Уровень дохода не указан"
+
 df_vacancies = get_total_stats()
+
+st.warning(f"Всего вакансий в базе: {len(df_vacancies)}")
+
+
+df_with_salary = df_vacancies[df_vacancies['salary_from'].notna() | df_vacancies['salary_to'].notna()]
+
+st.success(f"Вакансий с известной зарплатой: {len(df_with_salary)}")
+st.dataframe(df_with_salary.head(10)) 
+# -----------------------------------
+st.write(df_vacancies.head())
 dashboard_summary = load_generalized_data()
 professions_list = list(dashboard_summary.keys())
+vectorizer, tfidf_matrix = prepare_tfidf_matrix(df_vacancies)
 
 with st.sidebar:
-    st.header("⚙️ Настройки дашборда")
+    st.header("⚙️ Настройки")
     selected_prof = st.selectbox("Выберите профессию:", professions_list)
-    
     st.divider()
     st.info(f"**Всего вакансий в БД:** {len(df_vacancies)}")
     st.success("Категория 7: Управление, аналитика, сопровождение")
@@ -45,38 +91,30 @@ with tab1:
             sample_vacancy = sample_df.iloc[0]
             st.markdown(f"**📌 Название:** {sample_vacancy['name']}")
             st.markdown(f"**🏢 Работодатель:** {sample_vacancy['employer']}")
+            st.markdown(f"**{format_salary(sample_vacancy)}**")
             st.link_button("🔗 Открыть вакансию", sample_vacancy['url'])
-            
             with st.expander("📄 Показать полное описание"):
                 st.html(sample_vacancy['description'])
         else:
-            st.warning("В базе нет точного совпадения для вывода типовой вакансии.")
+            st.warning("Нет точного совпадения для вывода.")
             
     with col2:
         st.subheader("🎯 Обобщенный профиль")
-        st.caption(f"Наиболее часто встречающиеся требования для: **{selected_prof}**")
-        
+        st.caption(f"Частые требования для: **{selected_prof}**")
         skills = dashboard_summary.get(selected_prof, [])
         if skills:
             for skill in skills:
                 st.markdown(f"✅ {skill.capitalize()}")
         else:
-            st.info("Нет данных по навыкам для данной профессии.")
+            st.info("Нет данных по навыкам.")
 
 with tab2:
     st.subheader("💡 Подбор вакансий по навыкам")
-    st.write("Введите свои навыки, и система подберет 5 наиболее релевантных вакансий.")
-    
-    user_skills = st.text_input("Ваши навыки (например: SQL, Python, REST API, Agile, Jira):", placeholder="Начните вводить навыки...")
+    user_skills = st.text_input("Ваши навыки (например: SQL, Python, REST API):", placeholder="Введите навыки...")
     
     if user_skills:
-        documents = df_vacancies['description'].fillna("").tolist()
-        documents.append(user_skills)
-        
-        vectorizer = TfidfVectorizer()
-        tfidf_matrix = vectorizer.fit_transform(documents)
-        
-        cosine_similarities = cosine_similarity(tfidf_matrix[-1], tfidf_matrix[:-1]).flatten()
+        query_vec = vectorizer.transform([user_skills])
+        cosine_similarities = cosine_similarity(query_vec, tfidf_matrix).flatten()
         top_5_indices = cosine_similarities.argsort()[-5:][::-1]
         
         st.markdown("### 🏆 Топ-5 подходящих вакансий:")
@@ -86,8 +124,9 @@ with tab2:
                 match_row = df_vacancies.iloc[idx]
                 with st.container(border=True):
                     st.markdown(f"#### {match_row['name']} @ {match_row['employer']}")
+                    st.markdown(f"**{format_salary(match_row)}**")
                     st.progress(float(match_score), text=f"Совпадение: {match_score:.2%}")
                     st.link_button("Посмотреть вакансию", match_row['url'])
             else:
-                st.info("Больше нет релевантных вакансий по вашему запросу.")
+                st.info("Нет релевантных вакансий по вашему запросу.")
                 break
